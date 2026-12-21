@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data User — JITU! Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="header-placeholder"></div>
+    <div id="sidebar-placeholder"></div>
+
+    <main class="app-main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Data User</h1>
+          <p class="page-desc">Kelola akun siswa. Username &amp; password dibuat otomatis oleh sistem.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-outline" id="btnRefreshUsers">Refresh</button>
+        </div>
+      </div>
+
+      <!-- Form Tambah User (1 Kolom Saja) -->
+      <section class="card mb-4">
+        <div class="card-header">
+          <h3 class="card-title">Tambah Akun Siswa Cepat</h3>
+        </div>
+        <div class="card-body">
+          <form id="addUserForm" class="d-flex flex-wrap gap-2 align-center">
+            <div style="flex:1; min-width:240px;">
+              <input
+                type="text"
+                id="inputNamaLengkap"
+                class="form-control"
+                placeholder="Masukkan Nama Lengkap siswa (otomatis HURUF KAPITAL)"
+                required
+              />
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnAddUser">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <span>Tambah User</span>
+            </button>
+          </form>
+          <p class="form-hint mt-1">
+            Username diambil otomatis dari <strong>nama tengah</strong> (huruf kecil) dan password acak berpola <strong>3 huruf kecil + 3 angka</strong>.
+          </p>
+        </div>
+      </section>
+
+      <!-- Tabel Ajaib Data User -->
+      <section class="card">
+        <div id="usersTableContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Edit User -->
+  <div class="modal-backdrop" id="editUserModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title">Edit Akun Siswa</h3>
+        <button type="button" class="modal-close" data-close-modal="editUserModal">&times;</button>
+      </div>
+      <form id="editUserForm">
+        <div class="modal-body">
+          <input type="hidden" id="editUserId" />
+          <div class="form-group">
+            <label for="editNama" class="form-label">Nama Lengkap <span class="req">*</span></label>
+            <input type="text" id="editNama" class="form-control" required />
+          </div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="editUsername" class="form-label">Username <span class="req">*</span></label>
+              <input type="text" id="editUsername" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label for="editPassword" class="form-label">Password <span class="req">*</span></label>
+              <input type="text" id="editPassword" class="form-control" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="editStatus" class="form-label">Status Akun</label>
+            <select id="editStatus" class="form-control">
+              <option value="aktif">Aktif</option>
+              <option value="diblokir">Diblokir</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="editUserModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Core -->
+  <script src="../assets/js/utils.js"></script>
+  <script src="../assets/js/alerts.js"></script>
+  <script src="../assets/js/table.js"></script>
+  <script src="../backend/config.js"></script>
+  <script src="../backend/auth.js"></script>
+  <script src="../backend/users.js"></script>
+  <script src="../layout/layout.js"></script>
+
+  <script>
+    let usersCache = [];
+    let usersTable = null;
+
+    function initTable() {
+      usersTable = new window.MagicTable({
+        containerId: 'usersTableContainer',
+        rowIdKey: 'id',
+        selectable: true,
+        pageSize: 10,
+        searchPlaceholder: 'Cari nama, username, atau password...',
+        searchableKeys: ['nama', 'username', 'password', 'status'],
+        emptyText: 'Belum ada akun siswa. Tambahkan lewat form di atas.',
+        filters: [
+          {
+            key: 'status',
+            label: 'Status',
+            options: [
+              { value: 'aktif', label: 'Aktif' },
+              { value: 'diblokir', label: 'Diblokir' }
+            ]
+          }
+        ],
+        bulkActionsHtml: `
+          <button type="button" class="btn btn-success btn-sm" id="bulkActivate">Aktifkan</button>
+          <button type="button" class="btn btn-warning btn-sm" id="bulkBlock">Blokir</button>
+          <button type="button" class="btn btn-danger btn-sm" id="bulkDelete">Hapus</button>
+        `,
+        onBulkBarMount: (bar, table) => {
+          bar.querySelector('#bulkActivate').addEventListener('click', () => handleBulkStatus(table.getSelectedIds(), 'aktif'));
+          bar.querySelector('#bulkBlock').addEventListener('click', () => handleBulkStatus(table.getSelectedIds(), 'diblokir'));
+          bar.querySelector('#bulkDelete').addEventListener('click', () => handleBulkDelete(table.getSelectedIds()));
+        },
+        columns: [
+          { key: 'no', label: 'No', render: (_, idx) => idx + 1 },
+          { key: 'nama', label: 'Nama Lengkap', sortable: true, render: (r) => `<span class="fw-600">${window.JituUtils.escapeHtml(r.nama)}</span>` },
+          {
+            key: 'username',
+            label: 'Username',
+            sortable: true,
+            render: (r) => `<span class="badge badge-primary" style="cursor:pointer;" onclick="window.JituUtils.copyToClipboard('${window.JituUtils.escapeHtml(r.username)}', 'Username disalin!')">${window.JituUtils.escapeHtml(r.username)}</span>`
+          },
+          {
+            key: 'password',
+            label: 'Password',
+            render: (r) => `<code style="background:#F1F5F9; padding:0.2rem 0.5rem; border-radius:6px; font-weight:600; cursor:pointer;" onclick="window.JituUtils.copyToClipboard('${window.JituUtils.escapeHtml(r.password)}', 'Password disalin!')">${window.JituUtils.escapeHtml(r.password)}</code>`
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            sortable: true,
+            render: (r) => r.status === 'diblokir'
+              ? '<span class="badge badge-danger">Diblokir</span>'
+              : '<span class="badge badge-success">Aktif</span>'
+          },
+          {
+            key: 'aksi',
+            label: 'Aksi',
+            render: (r) => `
+              <div class="table-actions">
+                <button type="button" class="btn btn-outline btn-sm" onclick="openEditUser('${r.id}')">Edit</button>
+                <button type="button" class="btn ${r.status === 'diblokir' ? 'btn-success' : 'btn-warning'} btn-sm" onclick="handleToggleUser('${r.id}', '${r.status}')">
+                  ${r.status === 'diblokir' ? 'Buka' : 'Blokir'}
+                </button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleDeleteUser('${r.id}')">Hapus</button>
+              </div>
+            `
+          }
+        ]
+      });
+    }
+
+    async function loadUsers(showToast = false) {
+      try {
+        usersCache = await window.JituUsers.getAll();
+        usersTable.setData(usersCache);
+        if (showToast) window.JituAlerts.toast('Data user diperbarui!', 'success');
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat User', err.message || 'Terjadi kesalahan.');
+      }
+    }
+
+    function openEditUser(id) {
+      const user = usersCache.find((u) => u.id === id);
+      if (!user) return;
+      document.getElementById('editUserId').value = user.id;
+      document.getElementById('editNama').value = user.nama;
+      document.getElementById('editUsername').value = user.username;
+      document.getElementById('editPassword').value = user.password;
+      document.getElementById('editStatus').value = user.status;
+      window.JituUtils.openModal('editUserModal');
+    }
+
+    async function handleToggleUser(id, currentStatus) {
+      const nextLabel = currentStatus === 'diblokir' ? 'membuka blokir' : 'memblokir';
+      const ok = await window.JituAlerts.confirm({
+        title: `Konfirmasi`,
+        text: `Apakah Anda yakin ingin ${nextLabel} akun siswa ini?`,
+        confirmText: 'Ya, Lanjutkan',
+        isDanger: currentStatus !== 'diblokir'
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituUsers.toggleStatus(id, currentStatus);
+        window.JituAlerts.toast('Status akun diperbarui!', 'success');
+        await loadUsers();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Mengubah Status', err.message);
+      }
+    }
+
+    async function handleDeleteUser(id) {
+      const user = usersCache.find((u) => u.id === id);
+      const ok = await window.JituAlerts.confirm({
+        title: 'Hapus Akun Siswa?',
+        text: `Akun ${user ? user.nama : ''} beserta seluruh riwayat ujiannya akan dihapus permanen.`,
+        confirmText: 'Ya, Hapus',
+        isDanger: true
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituUsers.remove(id);
+        window.JituAlerts.toast('Akun siswa berhasil dihapus.', 'success');
+        await loadUsers();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Menghapus User', err.message);
+      }
+    }
+
+    async function handleBulkStatus(ids, status) {
+      if (!ids.length) return;
+      const ok = await window.JituAlerts.confirm({
+        title: status === 'diblokir' ? 'Blokir Massal?' : 'Aktifkan Massal?',
+        text: `Terapkan status "${status}" untuk ${ids.length} akun terpilih?`,
+        confirmText: 'Ya, Terapkan',
+        isDanger: status === 'diblokir'
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituUsers.bulkSetStatus(ids, status);
+        usersTable.clearSelection();
+        window.JituAlerts.toast(`${ids.length} akun diperbarui!`, 'success');
+        await loadUsers();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Aksi Massal', err.message);
+      }
+    }
+
+    async function handleBulkDelete(ids) {
+      if (!ids.length) return;
+      const ok = await window.JituAlerts.confirm({
+        title: 'Hapus Massal?',
+        text: `Hapus permanen ${ids.length} akun siswa terpilih?`,
+        confirmText: 'Ya, Hapus Semua',
+        isDanger: true
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituUsers.bulkRemove(ids);
+        usersTable.clearSelection();
+        window.JituAlerts.toast(`${ids.length} akun dihapus.`, 'success');
+        await loadUsers();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Hapus Massal', err.message);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initTable();
+      loadUsers();
+
+      // Auto huruf kapital pada input nama
+      const inputNama = document.getElementById('inputNamaLengkap');
+      inputNama.addEventListener('input', () => {
+        inputNama.value = inputNama.value.toUpperCase();
+      });
+
+      const editNama = document.getElementById('editNama');
+      editNama.addEventListener('input', () => {
+        editNama.value = editNama.value.toUpperCase();
+      });
+
+      // Submit tambah user
+      document.getElementById('addUserForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nama = inputNama.value.trim();
+        if (!nama) return;
+
+        window.JituAlerts.loading('Membuat Akun...', 'Menghasilkan username & password otomatis...');
+        try {
+          const created = await window.JituUsers.create(nama);
+          window.JituAlerts.close();
+          inputNama.value = '';
+          await loadUsers();
+          window.JituAlerts.success(
+            'Akun Berhasil Dibuat!',
+            `${created.nama}\nUsername: ${created.username} | Password: ${created.password}`
+          );
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Menambah User', err.message);
+        }
+      });
+
+      // Submit edit user
+      document.getElementById('editUserForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('editUserId').value;
+        try {
+          await window.JituUsers.update(id, {
+            nama: document.getElementById('editNama').value,
+            username: document.getElementById('editUsername').value,
+            password: document.getElementById('editPassword').value,
+            status: document.getElementById('editStatus').value
+          });
+          window.JituUtils.closeModal('editUserModal');
+          window.JituAlerts.toast('Perubahan disimpan!', 'success');
+          await loadUsers();
+        } catch (err) {
+          window.JituAlerts.error('Gagal Menyimpan', err.message);
+        }
+      });
+
+      // Tutup modal
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => window.JituUtils.closeModal(btn.dataset.closeModal));
+      });
+
+      document.getElementById('btnRefreshUsers').addEventListener('click', () => loadUsers(true));
+    });
+  </script>
+</body>
+</html>

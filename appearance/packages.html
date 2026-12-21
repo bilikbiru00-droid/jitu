@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Paket CBT — JITU! Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="header-placeholder"></div>
+    <div id="sidebar-placeholder"></div>
+
+    <main class="app-main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Data Paket CBT</h1>
+          <p class="page-desc">Kelola paket ujian, jadwal, durasi, serta pantau kode akses &amp; kode pengawas live.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-outline" id="btnRefreshPackages">Refresh</button>
+          <button type="button" class="btn btn-primary" id="btnOpenAddPackage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Tambah Paket</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Widget Live Codes (Kode Akses 10 Menit & Kode Pengawas 15 Menit) -->
+      <section class="form-grid mb-4">
+        <div class="card" style="background:linear-gradient(135deg, #252A8A 0%, #373EB8 100%); color:#fff; border:none;">
+          <div class="card-body d-flex align-center justify-between gap-2 flex-wrap">
+            <div>
+              <div style="font-size:0.78rem; opacity:0.85; text-transform:uppercase; letter-spacing:0.6px; font-weight:600;">Kode Akses Ujian (Rotasi 10 Menit)</div>
+              <div id="liveAccessCode" style="font-size:2rem; font-weight:700; letter-spacing:4px; margin:0.2rem 0;">------</div>
+              <div style="font-size:0.8rem; opacity:0.88;">Berganti otomatis dalam <strong id="accessCountdown">--:--</strong></div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCopyAccessCode">Salin Kode</button>
+          </div>
+        </div>
+
+        <div class="card" style="background:linear-gradient(135deg, #0E7490 0%, #0891B2 100%); color:#fff; border:none;">
+          <div class="card-body d-flex align-center justify-between gap-2 flex-wrap">
+            <div>
+              <div style="font-size:0.78rem; opacity:0.85; text-transform:uppercase; letter-spacing:0.6px; font-weight:600;">Kode Pengawas / Buka Kunci (Rotasi 15 Menit)</div>
+              <div id="liveProctorCode" style="font-size:2rem; font-weight:700; letter-spacing:4px; margin:0.2rem 0;">------</div>
+              <div style="font-size:0.8rem; opacity:0.88;">Berganti otomatis dalam <strong id="proctorCountdown">--:--</strong></div>
+            </div>
+            <button type="button" class="btn btn-warning btn-sm" id="btnCopyProctorCode">Salin Kode</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabel Paket CBT -->
+      <section class="card">
+        <div id="packagesTableContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Tambah / Edit Paket -->
+  <div class="modal-backdrop" id="packageModal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="packageModalTitle">Tambah Paket CBT</h3>
+        <button type="button" class="modal-close" data-close-modal="packageModal">&times;</button>
+      </div>
+      <form id="packageForm">
+        <div class="modal-body">
+          <input type="hidden" id="pkgId" />
+
+          <div class="form-group">
+            <label for="pkgJudul" class="form-label">Nama Paket CBT <span class="req">*</span></label>
+            <input type="text" id="pkgJudul" class="form-control" placeholder="Contoh: PTS Matematika Kelas 8" required />
+          </div>
+
+          <div class="form-group">
+            <label for="pkgDeskripsi" class="form-label">Deskripsi / Petunjuk</label>
+            <textarea id="pkgDeskripsi" class="form-control" rows="2" placeholder="Opsional: keterangan singkat mengenai paket ujian..."></textarea>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="pkgMulai" class="form-label">Waktu Mulai (WIB)</label>
+              <input type="datetime-local" id="pkgMulai" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label for="pkgSelesai" class="form-label">Waktu Selesai (WIB)</label>
+              <input type="datetime-local" id="pkgSelesai" class="form-control" />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="pkgDurasi" class="form-label">Durasi Pengerjaan (Menit)</label>
+              <input type="number" id="pkgDurasi" class="form-control" min="1" value="75" required />
+            </div>
+            <div class="form-group">
+              <label for="pkgUpaya" class="form-label">Maks. Jumlah Upaya (0 = Tak Terbatas)</label>
+              <input type="number" id="pkgUpaya" class="form-control" min="0" value="1" required />
+            </div>
+            <div class="form-group">
+              <label for="pkgSisa" class="form-label">Boleh Kumpul Saat Sisa (Menit)</label>
+              <input type="number" id="pkgSisa" class="form-control" min="0" value="15" required />
+            </div>
+          </div>
+
+          <div class="form-grid mt-2">
+            <label class="d-flex align-center gap-1" style="cursor:pointer; font-size:0.9rem;">
+              <input type="checkbox" id="pkgAcakSoal" checked /> Acak Urutan Soal
+            </label>
+            <label class="d-flex align-center gap-1" style="cursor:pointer; font-size:0.9rem;">
+              <input type="checkbox" id="pkgAcakOpsi" checked /> Acak Pilihan Jawaban
+            </label>
+            <label class="d-flex align-center gap-1" style="cursor:pointer; font-size:0.9rem;">
+              <input type="checkbox" id="pkgTampilNilai" checked /> Tampilkan Nilai ke Siswa
+            </label>
+            <label class="d-flex align-center gap-1" style="cursor:pointer; font-size:0.9rem;">
+              <input type="checkbox" id="pkgTampilReview" checked /> Izinkan Review Pembahasan
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="packageModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Paket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Core -->
+  <script src="../assets/js/utils.js"></script>
+  <script src="../assets/js/alerts.js"></script>
+  <script src="../assets/js/table.js"></script>
+  <script src="../backend/config.js"></script>
+  <script src="../backend/auth.js"></script>
+  <script src="../backend/packages.js"></script>
+  <script src="../layout/layout.js"></script>
+
+  <script>
+    let packagesCache = [];
+    let packagesTable = null;
+    let accessSecLeft = 0;
+    let proctorSecLeft = 0;
+    let currentAccessCode = '';
+    let currentProctorCode = '';
+    let codeTickTimer = null;
+
+    function initTable() {
+      packagesTable = new window.MagicTable({
+        containerId: 'packagesTableContainer',
+        rowIdKey: 'id',
+        pageSize: 10,
+        searchPlaceholder: 'Cari nama paket CBT...',
+        searchableKeys: ['judul', 'deskripsi', 'status_label'],
+        emptyText: 'Belum ada paket CBT. Klik Tambah Paket untuk membuat.',
+        filters: [
+          {
+            key: 'status_key',
+            label: 'Status',
+            options: [
+              { value: 'open', label: 'Sedang Dibuka' },
+              { value: 'scheduled', label: 'Terjadwal' },
+              { value: 'closed', label: 'Ditutup' },
+              { value: 'draft', label: 'Draft' }
+            ]
+          }
+        ],
+        columns: [
+          { key: 'no', label: 'No', render: (_, idx) => idx + 1 },
+          {
+            key: 'judul',
+            label: 'Nama Paket',
+            sortable: true,
+            render: (r) => `
+              <div>
+                <a href="package-detail.html?id=${r.id}" class="fw-600" style="color:var(--primary); text-decoration:none;">
+                  ${window.JituUtils.escapeHtml(r.judul)}
+                </a>
+                ${r.deskripsi ? `<div class="text-muted" style="font-size:0.78rem;">${window.JituUtils.escapeHtml(r.deskripsi.slice(0, 60))}</div>` : ''}
+              </div>
+            `
+          },
+          {
+            key: 'jumlah_soal',
+            label: 'Soal',
+            sortable: true,
+            render: (r) => `<span class="badge badge-secondary">${r.jumlah_soal} Soal</span>`
+          },
+          {
+            key: 'durasi_menit',
+            label: 'Durasi',
+            sortable: true,
+            render: (r) => `${r.durasi_menit} menit`
+          },
+          {
+            key: 'jadwal',
+            label: 'Jadwal (WIB)',
+            render: (r) => {
+              if (!r.waktu_mulai && !r.waktu_selesai) return '<span class="text-muted">Belum diatur</span>';
+              return `
+                <div style="font-size:0.78rem; line-height:1.45;">
+                  <div><strong>Mulai:</strong> ${window.JituUtils.formatDateTimeWIB(r.waktu_mulai)}</div>
+                  <div><strong>Selesai:</strong> ${window.JituUtils.formatDateTimeWIB(r.waktu_selesai)}</div>
+                </div>
+              `;
+            }
+          },
+          {
+            key: 'status_key',
+            label: 'Status',
+            sortable: true,
+            render: (r) => `<span class="badge ${r.status_badge}">${r.status_label}</span>`
+          },
+          {
+            key: 'aksi',
+            label: 'Aksi',
+            render: (r) => `
+              <div class="table-actions">
+                <a href="package-detail.html?id=${r.id}" class="btn btn-primary btn-sm">Kelola Soal</a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openEditPackage('${r.id}')">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleDeletePackage('${r.id}')">Hapus</button>
+              </div>
+            `
+          }
+        ]
+      });
+    }
+
+    async function loadLiveCodes() {
+      try {
+        const res = await window.JituPackages.getLiveCodes();
+        if (!res) return;
+        currentAccessCode = res.access_code || res.kode_akses || '------';
+        currentProctorCode = res.proctor_code || res.kode_pengawas || '------';
+        accessSecLeft = Number(res.access_seconds_left ?? res.sisa_detik_akses ?? 600);
+        proctorSecLeft = Number(res.proctor_seconds_left ?? res.sisa_detik_pengawas ?? 900);
+
+        document.getElementById('liveAccessCode').textContent = currentAccessCode;
+        document.getElementById('liveProctorCode').textContent = currentProctorCode;
+        updateCodeCountdowns();
+      } catch (err) {
+        console.warn('Gagal memuat live codes:', err.message);
+      }
+    }
+
+    function updateCodeCountdowns() {
+      document.getElementById('accessCountdown').textContent = window.JituUtils.formatCountdown(accessSecLeft);
+      document.getElementById('proctorCountdown').textContent = window.JituUtils.formatCountdown(proctorSecLeft);
+    }
+
+    function startCodeTimer() {
+      if (codeTickTimer) clearInterval(codeTickTimer);
+      codeTickTimer = setInterval(() => {
+        if (accessSecLeft > 0) accessSecLeft--;
+        if (proctorSecLeft > 0) proctorSecLeft--;
+        updateCodeCountdowns();
+        if (accessSecLeft <= 0 || proctorSecLeft <= 0) {
+          loadLiveCodes();
+        }
+      }, 1000);
+    }
+
+    async function loadPackages(showToast = false) {
+      try {
+        packagesCache = await window.JituPackages.getAll();
+        packagesTable.setData(packagesCache);
+        if (showToast) window.JituAlerts.toast('Daftar paket diperbarui!', 'success');
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Paket', err.message);
+      }
+    }
+
+    function openAddPackage() {
+      document.getElementById('packageModalTitle').textContent = 'Tambah Paket CBT Baru';
+      document.getElementById('pkgId').value = '';
+      document.getElementById('pkgJudul').value = '';
+      document.getElementById('pkgDeskripsi').value = '';
+      document.getElementById('pkgMulai').value = '';
+      document.getElementById('pkgSelesai').value = '';
+      document.getElementById('pkgDurasi').value = 75;
+      document.getElementById('pkgUpaya').value = 1;
+      document.getElementById('pkgSisa').value = 15;
+      document.getElementById('pkgAcakSoal').checked = true;
+      document.getElementById('pkgAcakOpsi').checked = true;
+      document.getElementById('pkgTampilNilai').checked = true;
+      document.getElementById('pkgTampilReview').checked = true;
+      window.JituUtils.openModal('packageModal');
+    }
+
+    function openEditPackage(id) {
+      const p = packagesCache.find((x) => x.id === id);
+      if (!p) return;
+      document.getElementById('packageModalTitle').textContent = 'Edit Paket CBT';
+      document.getElementById('pkgId').value = p.id;
+      document.getElementById('pkgJudul').value = p.judul || '';
+      document.getElementById('pkgDeskripsi').value = p.deskripsi || '';
+      document.getElementById('pkgMulai').value = window.JituUtils.toDatetimeLocalWIB(p.waktu_mulai);
+      document.getElementById('pkgSelesai').value = window.JituUtils.toDatetimeLocalWIB(p.waktu_selesai);
+      document.getElementById('pkgDurasi').value = p.durasi_menit ?? 75;
+      document.getElementById('pkgUpaya').value = p.jumlah_upaya ?? 0;
+      document.getElementById('pkgSisa').value = p.kumpulkan_sisa_menit ?? 15;
+      document.getElementById('pkgAcakSoal').checked = p.acak_soal !== false;
+      document.getElementById('pkgAcakOpsi').checked = p.acak_opsi !== false;
+      document.getElementById('pkgTampilNilai').checked = p.tampilkan_nilai !== false;
+      document.getElementById('pkgTampilReview').checked = p.tampilkan_review !== false;
+      window.JituUtils.openModal('packageModal');
+    }
+
+    async function handleDeletePackage(id) {
+      const p = packagesCache.find((x) => x.id === id);
+      const ok = await window.JituAlerts.confirm({
+        title: 'Hapus Paket CBT?',
+        text: `Paket "${p ? p.judul : ''}" beserta relasi soal & riwayat nilainya akan dihapus permanen.`,
+        confirmText: 'Ya, Hapus',
+        isDanger: true
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituPackages.remove(id);
+        window.JituAlerts.toast('Paket CBT berhasil dihapus.', 'success');
+        await loadPackages();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Menghapus', err.message);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initTable();
+      loadPackages();
+      loadLiveCodes().then(startCodeTimer);
+
+      document.getElementById('btnOpenAddPackage').addEventListener('click', openAddPackage);
+      document.getElementById('btnRefreshPackages').addEventListener('click', () => {
+        loadPackages(true);
+        loadLiveCodes();
+      });
+      document.getElementById('btnCopyAccessCode').addEventListener('click', () => {
+        if (currentAccessCode) window.JituUtils.copyToClipboard(currentAccessCode, 'Kode Akses disalin!');
+      });
+      document.getElementById('btnCopyProctorCode').addEventListener('click', () => {
+        if (currentProctorCode) window.JituUtils.copyToClipboard(currentProctorCode, 'Kode Pengawas disalin!');
+      });
+
+      document.getElementById('packageForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('pkgId').value;
+        const payload = {
+          judul: document.getElementById('pkgJudul').value.trim(),
+          deskripsi: document.getElementById('pkgDeskripsi').value.trim(),
+          waktu_mulai: window.JituUtils.fromDatetimeLocalWIB(document.getElementById('pkgMulai').value),
+          waktu_selesai: window.JituUtils.fromDatetimeLocalWIB(document.getElementById('pkgSelesai').value),
+          durasi_menit: Number(document.getElementById('pkgDurasi').value) || 75,
+          jumlah_upaya: Number(document.getElementById('pkgUpaya').value) || 0,
+          kumpulkan_sisa_menit: Number(document.getElementById('pkgSisa').value) || 0,
+          acak_soal: document.getElementById('pkgAcakSoal').checked,
+          acak_opsi: document.getElementById('pkgAcakOpsi').checked,
+          tampilkan_nilai: document.getElementById('pkgTampilNilai').checked,
+          tampilkan_review: document.getElementById('pkgTampilReview').checked
+        };
+
+        window.JituAlerts.loading('Menyimpan Paket...');
+        try {
+          if (id) {
+            await window.JituPackages.update(id, payload);
+            window.JituAlerts.toast('Paket CBT diperbarui!', 'success');
+          } else {
+            await window.JituPackages.create(payload);
+            window.JituAlerts.toast('Paket CBT berhasil ditambahkan!', 'success');
+          }
+          window.JituAlerts.close();
+          window.JituUtils.closeModal('packageModal');
+          await loadPackages();
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Menyimpan Paket', err.message);
+        }
+      });
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => window.JituUtils.closeModal(btn.dataset.closeModal));
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Buku Nilai — JITU! Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="header-placeholder"></div>
+    <div id="sidebar-placeholder"></div>
+
+    <main class="app-main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Buku Nilai</h1>
+          <p class="page-desc">Pilih paket CBT untuk melihat nilai tertinggi peserta, riwayat upaya, pelanggaran, dan review jawaban.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-outline hidden" id="btnBackToPackages">← Daftar Paket</button>
+          <button type="button" class="btn btn-secondary hidden" id="btnExportExcel">Export Excel</button>
+          <button type="button" class="btn btn-primary" id="btnRefreshGrades">Refresh</button>
+        </div>
+      </div>
+
+      <!-- View 1: Ringkasan Daftar Paket -->
+      <section id="packagesSummaryView">
+        <div class="stats-grid" id="packagesSummaryGrid" style="grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));"></div>
+      </section>
+
+      <!-- View 2: Tabel Nilai Peserta per Paket -->
+      <section id="packageGradesView" class="hidden">
+        <div class="card mb-3">
+          <div class="card-body d-flex flex-wrap align-center justify-between gap-2" style="padding:1rem 1.25rem;">
+            <div>
+              <h3 class="card-title" id="selectedPackageTitle">Nama Paket</h3>
+              <p class="text-muted" id="selectedPackageMeta" style="font-size:0.82rem; margin:0;">-</p>
+            </div>
+            <span class="badge badge-primary" id="selectedPackageAvg">Rata-rata: 0</span>
+          </div>
+        </div>
+        <div class="card">
+          <div id="gradesTableContainer"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Riwayat Upaya & Pelanggaran Siswa -->
+  <div class="modal-backdrop" id="historyModal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="historyModalTitle">Riwayat Upaya Siswa</h3>
+        <button type="button" class="modal-close" data-close-modal="historyModal">&times;</button>
+      </div>
+      <div class="modal-body" id="historyModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="historyModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Review Jawaban Lengkap -->
+  <div class="modal-backdrop" id="reviewModal">
+    <div class="modal-dialog modal-lg" style="max-width:880px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="reviewModalTitle">Review Jawaban Peserta</h3>
+        <button type="button" class="modal-close" data-close-modal="reviewModal">&times;</button>
+      </div>
+      <div class="modal-body" id="reviewModalBody" style="max-height:72vh; overflow-y:auto;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="reviewModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Core -->
+  <script src="../assets/js/utils.js"></script>
+  <script src="../assets/js/alerts.js"></script>
+  <script src="../assets/js/table.js"></script>
+  <script src="../backend/config.js"></script>
+  <script src="../backend/auth.js"></script>
+  <script src="../backend/grades.js"></script>
+  <script src="../layout/layout.js"></script>
+
+  <script>
+    let packagesSummary = [];
+    let currentPackage = null;
+    let currentGrades = [];
+    let gradesTable = null;
+
+    function initTable() {
+      gradesTable = new window.MagicTable({
+        containerId: 'gradesTableContainer',
+        rowIdKey: 'user_id',
+        pageSize: 10,
+        searchPlaceholder: 'Cari nama atau username peserta...',
+        searchableKeys: ['nama_lengkap', 'username'],
+        emptyText: 'Belum ada peserta yang menyelesaikan paket ujian ini.',
+        columns: [
+          { key: 'no', label: 'No', render: (_, idx) => idx + 1 },
+          {
+            key: 'nama_lengkap',
+            label: 'Nama Lengkap',
+            sortable: true,
+            render: (r) => `
+              <div>
+                <div class="fw-600">${window.JituUtils.escapeHtml(r.nama_lengkap || '-')}</div>
+                <div class="text-muted" style="font-size:0.78rem;">@${window.JituUtils.escapeHtml(r.username || '-')}</div>
+              </div>
+            `
+          },
+          {
+            key: 'nilai_tertinggi',
+            label: 'Nilai Tertinggi',
+            sortable: true,
+            render: (r) => `<span class="badge badge-primary" style="font-size:0.9rem;">${Number(r.nilai_tertinggi || 0)}</span>`
+          },
+          {
+            key: 'jumlah_upaya',
+            label: 'Upaya',
+            sortable: true,
+            render: (r) => `${r.jumlah_upaya || 0}x`
+          },
+          {
+            key: 'total_pelanggaran',
+            label: 'Pelanggaran',
+            sortable: true,
+            render: (r) => {
+              const v = Number(r.total_pelanggaran || 0);
+              return `<span class="badge ${v > 0 ? 'badge-danger' : 'badge-success'}">${v}x</span>`;
+            }
+          },
+          {
+            key: 'terakhir_selesai',
+            label: 'Terakhir Selesai',
+            sortable: true,
+            render: (r) => `<span style="font-size:0.82rem;">${window.JituUtils.formatDateTimeWIB(r.terakhir_selesai)}</span>`
+          },
+          {
+            key: 'aksi',
+            label: 'Aksi',
+            render: (r) => `
+              <button type="button" class="btn btn-outline btn-sm" onclick="openHistory('${r.user_id}', '${window.JituUtils.escapeHtml(r.nama_lengkap || r.username)}')">
+                Riwayat &amp; Review
+              </button>
+            `
+          }
+        ]
+      });
+    }
+
+    async function loadPackagesSummary(showToast = false) {
+      try {
+        packagesSummary = await window.JituGrades.getPackagesSummary();
+        const grid = document.getElementById('packagesSummaryGrid');
+
+        if (!packagesSummary.length) {
+          grid.className = 'card';
+          grid.innerHTML = `
+            <div class="empty-state">
+              <h4>Belum ada paket CBT</h4>
+              <p>Buat paket ujian di menu Data Paket CBT untuk mulai mencatat nilai peserta.</p>
+            </div>
+          `;
+        } else {
+          grid.className = 'stats-grid';
+          grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(260px, 1fr))';
+          grid.innerHTML = packagesSummary.map((p) => `
+            <article class="card" style="cursor:pointer; transition:transform 0.15s;" onclick="openPackageGrades('${p.id}')">
+              <div class="card-body">
+                <div class="d-flex justify-between align-center gap-2 mb-2">
+                  <span class="badge badge-secondary">${p.jumlah_peserta} Peserta</span>
+                  <span class="badge badge-primary">Rata-rata: ${p.rata_rata}</span>
+                </div>
+                <h3 class="fw-600 mb-1" style="font-size:1rem; color:var(--text-main);">${window.JituUtils.escapeHtml(p.judul)}</h3>
+                <p class="text-muted" style="font-size:0.8rem; margin-bottom:0.85rem;">
+                  Durasi ${p.durasi_menit} menit &bull; ${window.JituUtils.formatDateTimeWIB(p.waktu_mulai)}
+                </p>
+                <button type="button" class="btn btn-primary btn-sm w-100">Buka Buku Nilai</button>
+              </div>
+            </article>
+          `).join('');
+        }
+
+        if (showToast) window.JituAlerts.toast('Ringkasan buku nilai diperbarui!', 'success');
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Buku Nilai', err.message);
+      }
+    }
+
+    async function openPackageGrades(packageId) {
+      const pkg = packagesSummary.find((p) => p.id === packageId);
+      if (!pkg) return;
+      currentPackage = pkg;
+
+      document.getElementById('packagesSummaryView').classList.add('hidden');
+      document.getElementById('packageGradesView').classList.remove('hidden');
+      document.getElementById('btnBackToPackages').classList.remove('hidden');
+      document.getElementById('btnExportExcel').classList.remove('hidden');
+
+      document.getElementById('selectedPackageTitle').textContent = pkg.judul;
+      document.getElementById('selectedPackageMeta').textContent = `Menampilkan nilai tertinggi dari setiap peserta • Total ${pkg.jumlah_peserta} peserta`;
+      document.getElementById('selectedPackageAvg').textContent = `Rata-rata: ${pkg.rata_rata}`;
+
+      try {
+        currentGrades = await window.JituGrades.getPackageGrades(packageId);
+        gradesTable.setData(currentGrades);
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Nilai Paket', err.message);
+      }
+    }
+
+    function backToPackages() {
+      currentPackage = null;
+      currentGrades = [];
+      document.getElementById('packageGradesView').classList.add('hidden');
+      document.getElementById('packagesSummaryView').classList.remove('hidden');
+      document.getElementById('btnBackToPackages').classList.add('hidden');
+      document.getElementById('btnExportExcel').classList.add('hidden');
+    }
+
+    async function openHistory(userId, namaLengkap) {
+      if (!currentPackage) return;
+      document.getElementById('historyModalTitle').textContent = `Riwayat Upaya — ${namaLengkap}`;
+      const body = document.getElementById('historyModalBody');
+      body.innerHTML = '<div class="text-center text-muted" style="padding:1.5rem;">Memuat riwayat upaya...</div>';
+      window.JituUtils.openModal('historyModal');
+
+      try {
+        const attempts = await window.JituGrades.getStudentAttemptHistory(currentPackage.id, userId);
+        if (!attempts.length) {
+          body.innerHTML = '<div class="empty-state"><p>Belum ada riwayat upaya.</p></div>';
+          return;
+        }
+
+        body.innerHTML = `
+          <div style="display:flex; flex-direction:column; gap:0.8rem;">
+            ${attempts.map((a) => {
+              const logs = a.violation_logs || [];
+              const statusCls = a.status === 'submitted' ? 'badge-success' : (a.status === 'expired' ? 'badge-warning' : 'badge-secondary');
+              return `
+                <div style="border:1px solid var(--border); border-radius:var(--radius-md); padding:0.95rem; background:var(--bg-main);">
+                  <div class="d-flex flex-wrap justify-between align-center gap-2 mb-2">
+                    <div>
+                      <strong>Upaya #${a.nomor_upaya}</strong>
+                      <span class="badge ${statusCls}" style="margin-left:0.4rem;">${a.status}</span>
+                    </div>
+                    <div class="d-flex align-center gap-2">
+                      <span class="badge badge-primary" style="font-size:0.9rem;">Skor: ${Number(a.skor || 0)}</span>
+                      <button type="button" class="btn btn-primary btn-sm" onclick="openReview('${a.id}')">Lihat Review</button>
+                    </div>
+                  </div>
+                  <div class="text-muted" style="font-size:0.8rem;">
+                    Mulai: ${window.JituUtils.formatDateTimeWIB(a.waktu_mulai)} &bull;
+                    Selesai: ${a.waktu_selesai ? window.JituUtils.formatDateTimeWIB(a.waktu_selesai) : '-'} &bull;
+                    Pelanggaran: <strong>${a.total_pelanggaran || logs.length}x</strong>
+                  </div>
+                  ${logs.length ? `
+                    <div style="margin-top:0.6rem; padding-top:0.6rem; border-top:1px dashed var(--border); font-size:0.78rem; color:#9F1239;">
+                      <strong>Log Pelanggaran:</strong>
+                      ${logs.map((l) => `<div>• ${window.JituUtils.escapeHtml(l.jenis)} (${window.JituUtils.formatDateTimeWIB(l.waktu_kejadian)})</div>`).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } catch (err) {
+        body.innerHTML = `<div class="text-center text-danger" style="padding:1rem;">Gagal memuat riwayat: ${window.JituUtils.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function openReview(attemptId) {
+      const body = document.getElementById('reviewModalBody');
+      body.innerHTML = '<div class="text-center text-muted" style="padding:2rem;">Memuat detail jawaban...</div>';
+      window.JituUtils.openModal('reviewModal');
+
+      try {
+        const { attempt, items } = await window.JituGrades.getAttemptReview(attemptId);
+        const nama = attempt.profiles?.nama || attempt.profiles?.username || 'Siswa';
+        document.getElementById('reviewModalTitle').textContent = `Review Jawaban — ${nama} (Skor: ${Number(attempt.skor || 0)})`;
+
+        if (!items.length) {
+          body.innerHTML = '<div class="empty-state"><p>Tidak ada soal untuk ditampilkan.</p></div>';
+          return;
+        }
+
+        body.innerHTML = items.map((item) => {
+          const isCorrect = item.answer?.is_correct;
+          const badge = isCorrect === true
+            ? '<span class="badge badge-success">Benar</span>'
+            : (isCorrect === false ? '<span class="badge badge-danger">Salah</span>' : '<span class="badge badge-neutral">Belum Dinilai</span>');
+
+          let answerDetailHtml = '';
+          if (item.tipe === 'PG' || item.tipe === 'PGK') {
+            const selectedIds = Array.isArray(item.answer?.selected_option_ids)
+              ? item.answer.selected_option_ids
+              : (item.answer?.selected_option_id ? [item.answer.selected_option_id] : []);
+
+            answerDetailHtml = `<div style="display:flex; flex-direction:column; gap:0.35rem; margin-top:0.6rem;">` +
+              item.options.map((opt) => {
+                const picked = selectedIds.includes(opt.id);
+                let bg = '#fff';
+                let border = 'var(--border)';
+                if (opt.is_correct) { bg = '#ECFDF5'; border = '#10B981'; }
+                else if (picked && !opt.is_correct) { bg = '#FFF1F2'; border = '#F43F5E'; }
+
+                return `
+                  <div style="padding:0.45rem 0.7rem; border:1px solid ${border}; background:${bg}; border-radius:var(--radius-sm); font-size:0.86rem;">
+                    <strong>${window.JituUtils.escapeHtml(opt.label)}.</strong> ${window.JituUtils.escapeHtml(window.JituUtils.stripHtml(opt.content))}
+                    ${picked ? '<span class="badge badge-secondary" style="margin-left:0.4rem;">Jawaban Siswa</span>' : ''}
+                    ${opt.is_correct ? '<span class="badge badge-success" style="margin-left:0.4rem;">Kunci</span>' : ''}
+                  </div>
+                `;
+              }).join('') +
+              `</div>`;
+          } else {
+            const catMap = new Map(item.categories.map((c) => [c.id, c.nama_kategori]));
+            const studentCatMap = item.answer?.category_answers || {};
+            answerDetailHtml = `<div class="table-responsive mt-2"><table class="data-table"><thead><tr><th>Pernyataan</th><th>Kunci</th><th>Jawaban Siswa</th></tr></thead><tbody>` +
+              item.statements.map((st) => {
+                const kunciNama = catMap.get(st.correct_category_id) || '-';
+                const siswaCatId = studentCatMap[st.id];
+                const siswaNama = catMap.get(siswaCatId) || '-';
+                const match = siswaCatId && siswaCatId === st.correct_category_id;
+                return `
+                  <tr>
+                    <td>${window.JituUtils.escapeHtml(window.JituUtils.stripHtml(st.content))}</td>
+                    <td><span class="badge badge-success">${window.JituUtils.escapeHtml(kunciNama)}</span></td>
+                    <td><span class="badge ${match ? 'badge-success' : 'badge-danger'}">${window.JituUtils.escapeHtml(siswaNama)}</span></td>
+                  </tr>
+                `;
+              }).join('') +
+              `</tbody></table></div>`;
+          }
+
+          return `
+            <div style="border:1px solid var(--border); border-radius:var(--radius-md); padding:1rem; margin-bottom:0.9rem; background:#fff;">
+              <div class="d-flex justify-between align-center gap-2 mb-2">
+                <div>
+                  <strong>Soal #${item.urutan}</strong>
+                  <span class="badge badge-neutral" style="margin-left:0.35rem;">${item.tipe}</span>
+                  <span class="text-muted" style="font-size:0.78rem; margin-left:0.35rem;">Poin: ${Number(item.answer?.poin_diperoleh || 0)} / ${item.poin_maksimal}</span>
+                </div>
+                ${badge}
+              </div>
+              <div style="font-size:0.92rem; line-height:1.6;">${item.pertanyaan}</div>
+              ${answerDetailHtml}
+              ${item.pembahasan ? `
+                <div style="margin-top:0.7rem; padding:0.65rem 0.85rem; background:#F0F9FF; border-left:3px solid #0284C7; border-radius:4px; font-size:0.84rem;">
+                  <strong>Pembahasan:</strong> ${item.pembahasan}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        window.JituUtils.renderMath(body);
+      } catch (err) {
+        body.innerHTML = `<div class="text-center text-danger" style="padding:1rem;">Gagal memuat review: ${window.JituUtils.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initTable();
+      loadPackagesSummary();
+
+      document.getElementById('btnBackToPackages').addEventListener('click', backToPackages);
+      document.getElementById('btnRefreshGrades').addEventListener('click', () => {
+        if (currentPackage) openPackageGrades(currentPackage.id);
+        else loadPackagesSummary(true);
+      });
+      document.getElementById('btnExportExcel').addEventListener('click', () => {
+        if (!currentPackage) return;
+        try {
+          window.JituGrades.exportGradesToExcel(currentPackage.judul, currentGrades);
+          window.JituAlerts.toast('File Excel nilai diunduh!', 'success');
+        } catch (err) {
+          window.JituAlerts.error('Gagal Export Excel', err.message);
+        }
+      });
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => window.JituUtils.closeModal(btn.dataset.closeModal));
+      });
+    });
+  </script>
+</body>
+</html>

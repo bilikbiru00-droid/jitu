@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Stimulus — JITU! Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Quill 2 & KaTeX -->
+  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+
+  <link rel="stylesheet" href="../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="header-placeholder"></div>
+    <div id="sidebar-placeholder"></div>
+
+    <main class="app-main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Data Stimulus</h1>
+          <p class="page-desc">Buat teks bacaan, tabel, rumus KaTeX, atau gambar pendukung soal. Kode stimulus dibuat otomatis.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-outline" id="btnRefreshStimuli">Refresh</button>
+          <button type="button" class="btn btn-primary" id="btnOpenAddStimulus">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Tambah Stimulus</span>
+          </button>
+        </div>
+      </div>
+
+      <section class="card">
+        <div id="stimuliTableContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Tambah / Edit Stimulus -->
+  <div class="modal-backdrop" id="stimulusModal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="stimulusModalTitle">Tambah Stimulus</h3>
+        <button type="button" class="modal-close" data-close-modal="stimulusModal">&times;</button>
+      </div>
+      <form id="stimulusForm">
+        <div class="modal-body">
+          <input type="hidden" id="stimulusId" />
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="stimulusKode" class="form-label">Kode Stimulus</label>
+              <input type="text" id="stimulusKode" class="form-control" placeholder="Otomatis (mis. STIM001)" />
+              <p class="form-hint">Kosongkan untuk dibuat otomatis oleh sistem.</p>
+            </div>
+            <div class="form-group">
+              <label for="stimulusNama" class="form-label">Nama Stimulus <span class="req">*</span></label>
+              <input type="text" id="stimulusNama" class="form-control" placeholder="Contoh: Teks Bacaan Energi Terbarukan" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Isi Konten Stimulus</label>
+            <div id="stimulusEditor" style="min-height:220px; background:#fff;"></div>
+            <p class="form-hint">Gunakan toolbar untuk teks, tabel, rumus KaTeX (<code>$...$</code>), atau upload gambar langsung ke <code>jitu-storage</code>.</p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="stimulusModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveStimulus">Simpan Stimulus</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Preview Stimulus -->
+  <div class="modal-backdrop" id="previewStimulusModal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="previewStimulusTitle">Pratinjau Stimulus</h3>
+        <button type="button" class="modal-close" data-close-modal="previewStimulusModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <span class="badge badge-primary" id="previewStimulusKode">STIM</span>
+        </div>
+        <div id="previewStimulusContent" style="line-height:1.7; padding:1rem; background:var(--bg-main); border:1px solid var(--border); border-radius:var(--radius-md); overflow-x:auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCopyPreviewKode">Salin Kode</button>
+        <button type="button" class="btn btn-primary" data-close-modal="previewStimulusModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
+
+  <!-- Core -->
+  <script src="../assets/js/utils.js"></script>
+  <script src="../assets/js/alerts.js"></script>
+  <script src="../assets/js/table.js"></script>
+  <script src="../assets/js/editor.js"></script>
+  <script src="../backend/config.js"></script>
+  <script src="../backend/auth.js"></script>
+  <script src="../backend/storage.js"></script>
+  <script src="../backend/stimuli.js"></script>
+  <script src="../layout/layout.js"></script>
+
+  <script>
+    let stimuliCache = [];
+    let stimuliTable = null;
+    let stimulusQuill = null;
+    let activePreviewKode = '';
+
+    function initTable() {
+      stimuliTable = new window.MagicTable({
+        containerId: 'stimuliTableContainer',
+        rowIdKey: 'id',
+        pageSize: 10,
+        searchPlaceholder: 'Cari kode, nama stimulus, atau isi bacaan...',
+        searchableKeys: ['kode_stimulus', 'nama_stimulus', 'content'],
+        emptyText: 'Belum ada data stimulus. Klik tombol Tambah Stimulus untuk membuat.',
+        columns: [
+          { key: 'no', label: 'No', render: (_, idx) => idx + 1 },
+          {
+            key: 'kode_stimulus',
+            label: 'Kode',
+            sortable: true,
+            render: (r) => {
+              const kode = window.JituUtils.escapeHtml(r.kode_stimulus || '-');
+              return `<span class="badge badge-primary" style="cursor:pointer;" title="Klik untuk salin kode" onclick="window.JituUtils.copyToClipboard('${kode}', 'Kode stimulus disalin!')">${kode}</span>`;
+            }
+          },
+          {
+            key: 'nama_stimulus',
+            label: 'Nama Stimulus',
+            sortable: true,
+            render: (r) => `<span class="fw-600">${window.JituUtils.escapeHtml(r.nama_stimulus)}</span>`
+          },
+          {
+            key: 'preview',
+            label: 'Ringkasan Konten',
+            render: (r) => {
+              const plain = window.JituUtils.stripHtml(r.content);
+              const shortText = plain.length > 90 ? `${plain.slice(0, 90)}...` : (plain || '(Berisi media/tabel)');
+              return `<span class="text-secondary" style="font-size:0.84rem;">${window.JituUtils.escapeHtml(shortText)}</span>`;
+            }
+          },
+          {
+            key: 'updated_at',
+            label: 'Diperbarui',
+            sortable: true,
+            render: (r) => `<span class="text-muted" style="font-size:0.82rem;">${window.JituUtils.formatDateTimeWIB(r.updated_at || r.created_at)}</span>`
+          },
+          {
+            key: 'aksi',
+            label: 'Aksi',
+            render: (r) => `
+              <div class="table-actions">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openPreview('${r.id}')">Lihat</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openEditStimulus('${r.id}')">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleDeleteStimulus('${r.id}')">Hapus</button>
+              </div>
+            `
+          }
+        ]
+      });
+    }
+
+    async function loadStimuli(showToast = false) {
+      try {
+        stimuliCache = await window.JituStimuli.getAll();
+        stimuliTable.setData(stimuliCache);
+        if (showToast) window.JituAlerts.toast('Data stimulus diperbarui!', 'success');
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Stimulus', err.message);
+      }
+    }
+
+    async function openAddStimulus() {
+      document.getElementById('stimulusModalTitle').textContent = 'Tambah Stimulus Baru';
+      document.getElementById('stimulusId').value = '';
+      document.getElementById('stimulusNama').value = '';
+      window.JituEditor.setHtml(stimulusQuill, '');
+
+      try {
+        const nextCode = await window.JituStimuli.generateNextCode();
+        document.getElementById('stimulusKode').value = nextCode;
+      } catch {
+        document.getElementById('stimulusKode').value = '';
+      }
+
+      window.JituUtils.openModal('stimulusModal');
+    }
+
+    function openEditStimulus(id) {
+      const item = stimuliCache.find((s) => s.id === id);
+      if (!item) return;
+
+      document.getElementById('stimulusModalTitle').textContent = 'Edit Stimulus';
+      document.getElementById('stimulusId').value = item.id;
+      document.getElementById('stimulusKode').value = item.kode_stimulus || '';
+      document.getElementById('stimulusNama').value = item.nama_stimulus || '';
+      window.JituEditor.setHtml(stimulusQuill, item.content || '');
+      window.JituUtils.openModal('stimulusModal');
+    }
+
+    function openPreview(id) {
+      const item = stimuliCache.find((s) => s.id === id);
+      if (!item) return;
+
+      activePreviewKode = item.kode_stimulus || '';
+      document.getElementById('previewStimulusTitle').textContent = item.nama_stimulus || 'Pratinjau Stimulus';
+      document.getElementById('previewStimulusKode').textContent = activePreviewKode || '-';
+      const contentEl = document.getElementById('previewStimulusContent');
+      contentEl.innerHTML = item.content || '<p class="text-muted">Tidak ada konten.</p>';
+      window.JituUtils.renderMath(contentEl);
+      window.JituUtils.openModal('previewStimulusModal');
+    }
+
+    async function handleDeleteStimulus(id) {
+      const item = stimuliCache.find((s) => s.id === id);
+      const ok = await window.JituAlerts.confirm({
+        title: 'Hapus Stimulus?',
+        text: `Stimulus "${item ? item.nama_stimulus : ''}" (${item ? item.kode_stimulus : ''}) akan dihapus. Soal yang memakai stimulus ini akan terlepas tautannya.`,
+        confirmText: 'Ya, Hapus',
+        isDanger: true
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituStimuli.remove(id);
+        window.JituAlerts.toast('Stimulus berhasil dihapus.', 'success');
+        await loadStimuli();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Menghapus', err.message);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      stimulusQuill = window.JituEditor.create('#stimulusEditor', {
+        placeholder: 'Tulis bacaan, tabel, rumus matematika, atau sisipkan gambar...'
+      });
+      initTable();
+      loadStimuli();
+
+      document.getElementById('btnOpenAddStimulus').addEventListener('click', openAddStimulus);
+      document.getElementById('btnRefreshStimuli').addEventListener('click', () => loadStimuli(true));
+      document.getElementById('btnCopyPreviewKode').addEventListener('click', () => {
+        if (activePreviewKode) window.JituUtils.copyToClipboard(activePreviewKode, 'Kode stimulus disalin!');
+      });
+
+      document.getElementById('stimulusForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('stimulusId').value;
+        const payload = {
+          kode_stimulus: document.getElementById('stimulusKode').value.trim().toUpperCase(),
+          nama_stimulus: document.getElementById('stimulusNama').value.trim(),
+          content: window.JituEditor.getHtml(stimulusQuill)
+        };
+
+        window.JituAlerts.loading('Menyimpan Stimulus...');
+        try {
+          if (id) {
+            await window.JituStimuli.update(id, payload);
+            window.JituAlerts.toast('Stimulus diperbarui!', 'success');
+          } else {
+            await window.JituStimuli.create(payload);
+            window.JituAlerts.toast('Stimulus berhasil ditambahkan!', 'success');
+          }
+          window.JituAlerts.close();
+          window.JituUtils.closeModal('stimulusModal');
+          await loadStimuli();
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Menyimpan Stimulus', err.message);
+        }
+      });
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => window.JituUtils.closeModal(btn.dataset.closeModal));
+      });
+    });
+  </script>
+</body>
+</html>

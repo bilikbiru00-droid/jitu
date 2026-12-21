@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Detail Paket &amp; Bank Soal — JITU! Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+
+  <link rel="stylesheet" href="../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="header-placeholder"></div>
+    <div id="sidebar-placeholder"></div>
+
+    <main class="app-main">
+      <div class="page-header">
+        <div>
+          <a href="packages.html" class="btn btn-outline btn-sm mb-2">← Kembali ke Daftar Paket</a>
+          <h1 class="page-title" id="pkgTitleHeader">Memuat Paket...</h1>
+          <p class="page-desc" id="pkgMetaHeader">-</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-outline" id="btnDownloadTemplate">Download Template Excel</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            <span>Import Soal Excel</span>
+            <input type="file" id="excelFileInput" accept=".xlsx,.xls" hidden />
+          </label>
+          <button type="button" class="btn btn-primary" id="btnRefreshQuestions">Refresh Soal</button>
+        </div>
+      </div>
+
+      <!-- Ringkasan Tipe Soal -->
+      <section class="stats-grid mb-4" style="grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));">
+        <div class="stat-card">
+          <div class="stat-info">
+            <div class="stat-label">Total Soal</div>
+            <div class="stat-value" id="countTotal">0</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <div class="stat-label">Pilihan Ganda (PG)</div>
+            <div class="stat-value" id="countPG">0</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <div class="stat-label">PG Kompleks (PGK)</div>
+            <div class="stat-value" id="countPGK">0</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-info">
+            <div class="stat-label">Kategori / B-S</div>
+            <div class="stat-value" id="countKAT">0</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabel Daftar Soal -->
+      <section class="card">
+        <div id="questionsTableContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Edit Soal Dinamis -->
+  <div class="modal-backdrop" id="editQuestionModal">
+    <div class="modal-dialog modal-lg" style="max-width:860px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="editQuestionTitle">Edit Soal</h3>
+        <button type="button" class="modal-close" data-close-modal="editQuestionModal">&times;</button>
+      </div>
+      <form id="editQuestionForm">
+        <div class="modal-body">
+          <input type="hidden" id="eqQuestionId" />
+          <input type="hidden" id="eqLinkId" />
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="eqKode" class="form-label">Kode Soal</label>
+              <input type="text" id="eqKode" class="form-control" placeholder="Mis. MTK-001" />
+            </div>
+            <div class="form-group">
+              <label for="eqTipe" class="form-label">Tipe Soal</label>
+              <select id="eqTipe" class="form-control">
+                <option value="PG">PG (Pilihan Ganda)</option>
+                <option value="PGK">PGK (Pilihan Ganda Kompleks)</option>
+                <option value="KATEGORI">KATEGORI (Benar/Salah atau Kategori Dinamis)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="eqPoin" class="form-label">Poin</label>
+              <input type="number" id="eqPoin" class="form-control" min="0" step="0.5" value="1" />
+            </div>
+            <div class="form-group">
+              <label for="eqUrutan" class="form-label">Urutan</label>
+              <input type="number" id="eqUrutan" class="form-control" min="1" value="1" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="eqStimulus" class="form-label">Tautan Stimulus (Opsional)</label>
+            <select id="eqStimulus" class="form-control">
+              <option value="">— Tanpa Stimulus —</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Pertanyaan</label>
+            <div id="eqPertanyaanEditor" style="min-height:130px; background:#fff;"></div>
+          </div>
+
+          <!-- Section Opsi PG / PGK -->
+          <div id="optionsSection" class="form-group">
+            <div class="d-flex align-center justify-between mb-1">
+              <label class="form-label mb-0">Pilihan Jawaban (Centang kunci benar)</label>
+              <button type="button" class="btn btn-outline btn-sm" id="btnAddOption">+ Tambah Opsi</button>
+            </div>
+            <div id="optionsList" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+          </div>
+
+          <!-- Section KATEGORI -->
+          <div id="categorySection" class="form-group hidden">
+            <div class="d-flex align-center justify-between mb-1">
+              <label class="form-label mb-0">Daftar Kategori Kolom (Contoh: Benar, Salah)</label>
+              <button type="button" class="btn btn-outline btn-sm" id="btnAddCategory">+ Tambah Kategori</button>
+            </div>
+            <div id="categoriesList" class="d-flex flex-wrap gap-1 mb-3"></div>
+
+            <div class="d-flex align-center justify-between mb-1">
+              <label class="form-label mb-0">Daftar Pernyataan &amp; Kunci Kategori</label>
+              <button type="button" class="btn btn-outline btn-sm" id="btnAddStatement">+ Tambah Pernyataan</button>
+            </div>
+            <div id="statementsList" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Pembahasan (Opsional)</label>
+            <div id="eqPembahasanEditor" style="min-height:100px; background:#fff;"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal="editQuestionModal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Perubahan Soal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Core -->
+  <script src="../assets/js/utils.js"></script>
+  <script src="../assets/js/alerts.js"></script>
+  <script src="../assets/js/table.js"></script>
+  <script src="../assets/js/editor.js"></script>
+  <script src="../backend/config.js"></script>
+  <script src="../backend/auth.js"></script>
+  <script src="../backend/storage.js"></script>
+  <script src="../backend/stimuli.js"></script>
+  <script src="../backend/packages.js"></script>
+  <script src="../backend/questions.js"></script>
+  <script src="../backend/import-excel.js"></script>
+  <script src="../layout/layout.js"></script>
+
+  <script>
+    const packageId = window.JituUtils.getQueryParam('id');
+    let questionsCache = [];
+    let stimuliCache = [];
+    let questionsTable = null;
+    let qEditor = null;
+    let pEditor = null;
+
+    function initTable() {
+      questionsTable = new window.MagicTable({
+        containerId: 'questionsTableContainer',
+        rowIdKey: 'link_id',
+        pageSize: 10,
+        searchPlaceholder: 'Cari kode soal, tipe, atau isi pertanyaan...',
+        searchableKeys: ['kode_soal', 'tipe', 'pertanyaan'],
+        emptyText: 'Belum ada soal di paket ini. Klik Import Soal Excel untuk menambahkan.',
+        filters: [
+          {
+            key: 'tipe',
+            label: 'Tipe',
+            options: [
+              { value: 'PG', label: 'PG' },
+              { value: 'PGK', label: 'PGK' },
+              { value: 'KATEGORI', label: 'KATEGORI' }
+            ]
+          }
+        ],
+        columns: [
+          { key: 'urutan', label: 'No', sortable: true, render: (r) => r.urutan },
+          { key: 'kode_soal', label: 'Kode', sortable: true, render: (r) => `<code>${window.JituUtils.escapeHtml(r.kode_soal)}</code>` },
+          {
+            key: 'tipe',
+            label: 'Tipe',
+            sortable: true,
+            render: (r) => {
+              const cls = r.tipe === 'PG' ? 'badge-primary' : (r.tipe === 'PGK' ? 'badge-secondary' : 'badge-warning');
+              return `<span class="badge ${cls}">${r.tipe}</span>`;
+            }
+          },
+          {
+            key: 'pertanyaan',
+            label: 'Pertanyaan',
+            render: (r) => {
+              const plain = window.JituUtils.stripHtml(r.pertanyaan);
+              const short = plain.length > 95 ? `${plain.slice(0, 95)}...` : plain;
+              const stimBadge = r.stimulus ? `<span class="badge badge-neutral" style="margin-right:4px;">${window.JituUtils.escapeHtml(r.stimulus.kode_stimulus)}</span>` : '';
+              return `${stimBadge}<span>${window.JituUtils.escapeHtml(short || '(Media/Rumus)')}</span>`;
+            }
+          },
+          { key: 'poin', label: 'Poin', sortable: true, render: (r) => `<strong>${r.poin}</strong>` },
+          {
+            key: 'is_visible',
+            label: 'Tampil',
+            render: (r) => r.is_visible
+              ? `<span class="badge badge-success" style="cursor:pointer;" onclick="handleToggleVisible('${r.link_id}', true)">Aktif</span>`
+              : `<span class="badge badge-neutral" style="cursor:pointer;" onclick="handleToggleVisible('${r.link_id}', false)">Disembunyikan</span>`
+          },
+          {
+            key: 'aksi',
+            label: 'Aksi',
+            render: (r) => `
+              <div class="table-actions">
+                <button type="button" class="btn btn-outline btn-sm" onclick="openEditQuestion('${r.link_id}')">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="handleDeleteQuestion('${r.link_id}', '${r.question_id}')">Hapus</button>
+              </div>
+            `
+          }
+        ]
+      });
+    }
+
+    function updateSummary() {
+      document.getElementById('countTotal').textContent = questionsCache.length;
+      document.getElementById('countPG').textContent = questionsCache.filter((q) => q.tipe === 'PG').length;
+      document.getElementById('countPGK').textContent = questionsCache.filter((q) => q.tipe === 'PGK').length;
+      document.getElementById('countKAT').textContent = questionsCache.filter((q) => q.tipe === 'KATEGORI').length;
+    }
+
+    async function loadPackageAndStimuli() {
+      if (!packageId) {
+        await window.JituAlerts.error('ID Paket Tidak Valid', 'Kembali ke daftar paket CBT.');
+        window.location.href = 'packages.html';
+        return;
+      }
+
+      const [pkg, stimuli] = await Promise.all([
+        window.JituPackages.getById(packageId),
+        window.JituStimuli.getAll()
+      ]);
+
+      document.getElementById('pkgTitleHeader').textContent = pkg.judul;
+      document.getElementById('pkgMetaHeader').textContent = `Durasi: ${pkg.durasi_menit} menit • Maks. Upaya: ${pkg.jumlah_upaya === 0 ? 'Tak terbatas' : pkg.jumlah_upaya} • Jadwal: ${window.JituUtils.formatDateTimeWIB(pkg.waktu_mulai)}`;
+
+      stimuliCache = stimuli || [];
+      const sel = document.getElementById('eqStimulus');
+      sel.innerHTML = `<option value="">— Tanpa Stimulus —</option>` + stimuliCache.map((s) =>
+        `<option value="${s.id}">${window.JituUtils.escapeHtml(s.kode_stimulus)} — ${window.JituUtils.escapeHtml(s.nama_stimulus)}</option>`
+      ).join('');
+    }
+
+    async function loadQuestions(showToast = false) {
+      try {
+        questionsCache = await window.JituQuestions.getByPackage(packageId);
+        questionsTable.setData(questionsCache);
+        updateSummary();
+        if (showToast) window.JituAlerts.toast('Daftar soal diperbarui!', 'success');
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Soal', err.message);
+      }
+    }
+
+    function toggleTypeSections() {
+      const tipe = document.getElementById('eqTipe').value;
+      const isCat = tipe === 'KATEGORI';
+      document.getElementById('optionsSection').classList.toggle('hidden', isCat);
+      document.getElementById('categorySection').classList.toggle('hidden', !isCat);
+      document.querySelectorAll('.opt-correct-input').forEach((inp) => {
+        inp.type = tipe === 'PG' ? 'radio' : 'checkbox';
+      });
+    }
+
+    function addOptionRow(opt = {}) {
+      const list = document.getElementById('optionsList');
+      const idx = list.children.length;
+      const label = opt.label || String.fromCharCode(65 + idx);
+      const tipe = document.getElementById('eqTipe').value;
+      const div = document.createElement('div');
+      div.className = 'd-flex align-center gap-1 opt-row';
+      div.innerHTML = `
+        <input type="${tipe === 'PG' ? 'radio' : 'checkbox'}" name="pgCorrectRadio" class="opt-correct-input" ${opt.is_correct ? 'checked' : ''} title="Kunci Jawaban Benar" />
+        <input type="text" class="form-control opt-label" value="${window.JituUtils.escapeHtml(label)}" style="width:58px; text-align:center; font-weight:600;" />
+        <input type="text" class="form-control opt-content" value="${window.JituUtils.escapeHtml(opt.content || '')}" placeholder="Isi pilihan jawaban..." style="flex:1;" />
+        <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">&times;</button>
+      `;
+      list.appendChild(div);
+    }
+
+    function addCategoryChip(name = '') {
+      const list = document.getElementById('categoriesList');
+      const div = document.createElement('div');
+      div.className = 'd-flex align-center gap-1 cat-row';
+      div.style.cssText = 'background:var(--bg-main); border:1px solid var(--border); padding:0.25rem 0.4rem; border-radius:var(--radius-sm);';
+      div.innerHTML = `
+        <input type="text" class="form-control cat-name" value="${window.JituUtils.escapeHtml(name)}" placeholder="Nama kategori" style="width:130px; padding:0.28rem 0.5rem; font-size:0.84rem;" />
+        <button type="button" class="btn btn-danger btn-sm" style="padding:0.2rem 0.45rem;" onclick="this.parentElement.remove(); refreshStatementDropdowns();">&times;</button>
+      `;
+      div.querySelector('.cat-name').addEventListener('input', refreshStatementDropdowns);
+      list.appendChild(div);
+      refreshStatementDropdowns();
+    }
+
+    function getCurrentCategoryNames() {
+      return Array.from(document.querySelectorAll('.cat-name'))
+        .map((inp) => inp.value.trim())
+        .filter(Boolean);
+    }
+
+    function refreshStatementDropdowns() {
+      const cats = getCurrentCategoryNames();
+      document.querySelectorAll('.stmt-cat-select').forEach((sel) => {
+        const prev = sel.dataset.selected || sel.value;
+        sel.innerHTML = `<option value="">— Kunci —</option>` + cats.map((c) =>
+          `<option value="${window.JituUtils.escapeHtml(c)}" ${c.toLowerCase() === String(prev).toLowerCase() ? 'selected' : ''}>${window.JituUtils.escapeHtml(c)}</option>`
+        ).join('');
+      });
+    }
+
+    function addStatementRow(content = '', correctCatName = '') {
+      const list = document.getElementById('statementsList');
+      const div = document.createElement('div');
+      div.className = 'd-flex align-center gap-1 stmt-row';
+      div.innerHTML = `
+        <input type="text" class="form-control stmt-content" value="${window.JituUtils.escapeHtml(content)}" placeholder="Tulis pernyataan..." style="flex:1;" />
+        <select class="form-control stmt-cat-select" data-selected="${window.JituUtils.escapeHtml(correctCatName)}" style="width:150px;"></select>
+        <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">&times;</button>
+      `;
+      list.appendChild(div);
+      refreshStatementDropdowns();
+    }
+
+    function openEditQuestion(linkId) {
+      const q = questionsCache.find((item) => item.link_id === linkId);
+      if (!q) return;
+
+      document.getElementById('editQuestionTitle').textContent = `Edit Soal #${q.urutan} (${q.kode_soal})`;
+      document.getElementById('eqQuestionId').value = q.question_id;
+      document.getElementById('eqLinkId').value = q.link_id;
+      document.getElementById('eqKode').value = q.kode_soal === '-' ? '' : q.kode_soal;
+      document.getElementById('eqTipe').value = q.tipe;
+      document.getElementById('eqPoin').value = q.poin;
+      document.getElementById('eqUrutan').value = q.urutan;
+      document.getElementById('eqStimulus').value = q.stimulus_id || '';
+
+      window.JituEditor.setHtml(qEditor, q.pertanyaan || '');
+      window.JituEditor.setHtml(pEditor, q.pembahasan || '');
+
+      document.getElementById('optionsList').innerHTML = '';
+      document.getElementById('categoriesList').innerHTML = '';
+      document.getElementById('statementsList').innerHTML = '';
+
+      if (q.tipe === 'PG' || q.tipe === 'PGK') {
+        if (q.options.length) q.options.forEach((o) => addOptionRow(o));
+        else { addOptionRow({ label: 'A' }); addOptionRow({ label: 'B' }); }
+      } else {
+        const catMapById = new Map();
+        (q.categories || []).forEach((c) => {
+          catMapById.set(c.id, c.nama_kategori);
+          addCategoryChip(c.nama_kategori);
+        });
+        if (!q.categories.length) {
+          addCategoryChip('Benar');
+          addCategoryChip('Salah');
+        }
+        (q.statements || []).forEach((s) => {
+          addStatementRow(s.content, catMapById.get(s.correct_category_id) || '');
+        });
+      }
+
+      toggleTypeSections();
+      window.JituUtils.openModal('editQuestionModal');
+    }
+
+    async function handleToggleVisible(linkId, currentVisible) {
+      try {
+        await window.JituQuestions.toggleVisible(linkId, currentVisible);
+        window.JituAlerts.toast('Status tampil soal diubah!', 'success');
+        await loadQuestions();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Mengubah Status', err.message);
+      }
+    }
+
+    async function handleDeleteQuestion(linkId, questionId) {
+      const ok = await window.JituAlerts.confirm({
+        title: 'Hapus Soal dari Paket?',
+        text: 'Soal akan dilepas dari paket ini (dan dihapus permanen jika tidak digunakan paket lain).',
+        confirmText: 'Ya, Hapus',
+        isDanger: true
+      });
+      if (!ok) return;
+
+      try {
+        await window.JituQuestions.removeFromPackage(linkId, questionId);
+        window.JituAlerts.toast('Soal berhasil dihapus.', 'success');
+        await loadQuestions();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Menghapus Soal', err.message);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      qEditor = window.JituEditor.create('#eqPertanyaanEditor', { compact: true, placeholder: 'Tulis pertanyaan...' });
+      pEditor = window.JituEditor.create('#eqPembahasanEditor', { compact: true, placeholder: 'Tulis pembahasan (opsional)...' });
+      initTable();
+
+      try {
+        await loadPackageAndStimuli();
+        await loadQuestions();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Halaman', err.message);
+      }
+
+      document.getElementById('eqTipe').addEventListener('change', toggleTypeSections);
+      document.getElementById('btnAddOption').addEventListener('click', () => addOptionRow());
+      document.getElementById('btnAddCategory').addEventListener('click', () => addCategoryChip(''));
+      document.getElementById('btnAddStatement').addEventListener('click', () => addStatementRow('', ''));
+      document.getElementById('btnRefreshQuestions').addEventListener('click', () => loadQuestions(true));
+      document.getElementById('btnDownloadTemplate').addEventListener('click', () => window.JituImportExcel.downloadTemplate());
+
+      // Import Excel handler
+      document.getElementById('excelFileInput').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        window.JituAlerts.loading('Mengimport Soal...', 'Membaca sheet PG, PGK, dan KATEGORI...');
+        try {
+          const result = await window.JituImportExcel.importToPackage(packageId, file);
+          window.JituAlerts.close();
+          await loadQuestions();
+          const errText = result.errors.length ? `\nGagal: ${result.errors.length} baris.` : '';
+          window.JituAlerts.success(
+            'Import Selesai!',
+            `Total dibaca: ${result.summary.total} soal (PG: ${result.summary.PG}, PGK: ${result.summary.PGK}, KATEGORI: ${result.summary.KATEGORI}).\nBaru: ${result.inserted}, Diperbarui: ${result.updated}.${errText}`
+          );
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Import Excel', err.message);
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      // Simpan Edit Soal
+      document.getElementById('editQuestionForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const questionId = document.getElementById('eqQuestionId').value;
+        const linkId = document.getElementById('eqLinkId').value;
+        const tipe = document.getElementById('eqTipe').value;
+
+        const payload = {
+          kode_soal: document.getElementById('eqKode').value.trim(),
+          stimulus_id: document.getElementById('eqStimulus').value || null,
+          tipe,
+          poin: Number(document.getElementById('eqPoin').value) || 1,
+          urutan: Number(document.getElementById('eqUrutan').value) || 1,
+          pertanyaan: window.JituEditor.getHtml(qEditor),
+          pembahasan: window.JituEditor.getHtml(pEditor),
+          options: [],
+          categories: [],
+          statements: []
+        };
+
+        if (tipe === 'PG' || tipe === 'PGK') {
+          payload.options = Array.from(document.querySelectorAll('.opt-row')).map((row) => ({
+            label: row.querySelector('.opt-label').value.trim(),
+            content: row.querySelector('.opt-content').value.trim(),
+            is_correct: row.querySelector('.opt-correct-input').checked
+          }));
+        } else {
+          payload.categories = getCurrentCategoryNames().map((name) => ({ nama_kategori: name }));
+          payload.statements = Array.from(document.querySelectorAll('.stmt-row')).map((row) => ({
+            content: row.querySelector('.stmt-content').value.trim(),
+            correct_category_name: row.querySelector('.stmt-cat-select').value
+          }));
+        }
+
+        window.JituAlerts.loading('Menyimpan Soal...');
+        try {
+          await window.JituQuestions.updateFull(questionId, linkId, payload);
+          window.JituAlerts.close();
+          window.JituUtils.closeModal('editQuestionModal');
+          window.JituAlerts.toast('Soal berhasil diperbarui!', 'success');
+          await loadQuestions();
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Menyimpan Soal', err.message);
+        }
+      });
+
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => window.JituUtils.closeModal(btn.dataset.closeModal));
+      });
+    });
+  </script>
+</body>
+</html>

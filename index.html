@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login Admin — JITU!</title>
+
+  <!-- Google Fonts: Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="assets/css/main.css" />
+  <link rel="stylesheet" href="assets/css/login.css" />
+</head>
+<body class="login-page">
+  <div class="login-bg-shape shape-1"></div>
+  <div class="login-bg-shape shape-2"></div>
+
+  <main class="login-wrapper">
+    <section class="login-card">
+      <div class="login-brand">
+        <div class="login-logo-box">
+          <img src="assets/img/logo-jitu.png" alt="Logo JITU!" onerror="this.style.display='none'" />
+        </div>
+        <h1 class="login-title">JITU!</h1>
+        <span class="login-badge">Panel Admin CBT</span>
+        <p class="login-tagline">Ujian Cepat, Jujur, dan Terpantau.</p>
+      </div>
+
+      <form id="loginForm" autocomplete="off">
+        <div class="form-group">
+          <label for="tokenInput" class="form-label">Token Masuk Admin</label>
+          <div class="token-input-wrap">
+            <input
+              type="password"
+              id="tokenInput"
+              class="token-input"
+              placeholder="Masukkan Token"
+              maxlength="20"
+              required
+              autofocus
+            />
+            <button
+              type="button"
+              class="token-toggle-btn"
+              id="btnToggleToken"
+              title="Tampilkan / Sembunyikan Token"
+              aria-label="Tampilkan atau sembunyikan token"
+            >
+              <svg id="eyeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="login-submit-btn" id="btnSubmitLogin">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+            <polyline points="10 17 15 12 10 7"></polyline>
+            <line x1="15" y1="12" x2="3" y2="12"></line>
+          </svg>
+          <span>Masuk ke Dashboard</span>
+        </button>
+      </form>
+
+      <div class="login-hint-box">
+        Akses khusus pengelola ujian. Token dapat diubah kapan saja melalui menu <strong>Token Admin</strong>.
+      </div>
+    </section>
+
+    <footer class="login-footer">
+      &copy; 2026 <strong>JITU!</strong> — Platform CBT &amp; Pengawasan Ujian
+    </footer>
+  </main>
+
+  <!-- CDN Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Core Scripts -->
+  <script src="assets/js/alerts.js"></script>
+  <script src="backend/config.js"></script>
+  <script src="backend/auth.js"></script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Langsung masuk Dashboard jika sesi masih aktif
+      if (window.JituAuth.redirectIfAuthenticated()) return;
+
+      const form = document.getElementById('loginForm');
+      const tokenInput = document.getElementById('tokenInput');
+      const toggleBtn = document.getElementById('btnToggleToken');
+      const submitBtn = document.getElementById('btnSubmitLogin');
+
+      // Toggle lihat/sembunyikan token
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = tokenInput.type === 'password';
+        tokenInput.type = isPwd ? 'text' : 'password';
+        tokenInput.focus();
+      });
+
+      // Otomatis huruf besar tanpa spasi saat mengetik
+      tokenInput.addEventListener('input', () => {
+        tokenInput.value = tokenInput.value.toUpperCase().replace(/\s+/g, '');
+      });
+
+      // Proses login
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const token = tokenInput.value.trim();
+        if (!token) {
+          window.JituAlerts.warning('Token Kosong', 'Silakan masukkan Token Masuk Admin.');
+          tokenInput.focus();
+          return;
+        }
+
+        submitBtn.disabled = true;
+        window.JituAlerts.loading('Memverifikasi Token...', 'Menghubungkan ke server JITU!...');
+
+        try {
+          const res = await window.JituAuth.loginWithToken(token);
+          if (res.ok) {
+            window.JituAlerts.close();
+            await Swal.fire({
+              icon: 'success',
+              title: 'Akses Diterima!',
+              text: 'Selamat datang kembali, Admin.',
+              timer: 1100,
+              showConfirmButton: false
+            });
+            window.location.href = 'appearance/dashboard.html';
+          } else {
+            window.JituAlerts.close();
+            await window.JituAlerts.error('Login Gagal', res.message);
+            tokenInput.select();
+          }
+        } catch (err) {
+          window.JituAlerts.close();
+          await window.JituAlerts.error('Koneksi Bermasalah', err.message || 'Gagal menghubungi server.');
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    });
+  </script>
+</body>
+</html>

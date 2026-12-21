@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token Admin — JITU! Admin</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/css/layout.css" />
+  <link rel="stylesheet" href="../assets/css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="header-placeholder"></div>
+    <div id="sidebar-placeholder"></div>
+
+    <main class="app-main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Token Admin</h1>
+          <p class="page-desc">Kelola Token Masuk untuk mengakses Panel Admin JITU!. Token lama otomatis tidak berlaku setelah diubah.</p>
+        </div>
+      </div>
+
+      <div class="form-grid" style="align-items:start;">
+        <!-- Kartu Token Aktif -->
+        <section class="card" style="background:linear-gradient(135deg, #252A8A 0%, #373EB8 100%); color:#fff; border:none;">
+          <div class="card-body">
+            <div style="font-size:0.78rem; opacity:0.85; text-transform:uppercase; letter-spacing:0.7px; font-weight:600;">Token Masuk Aktif Saat Ini</div>
+            <div id="currentTokenDisplay" style="font-size:2.4rem; font-weight:700; letter-spacing:5px; margin:0.6rem 0;">••••••</div>
+            <div style="font-size:0.8rem; opacity:0.88; margin-bottom:1.1rem;" id="tokenUpdatedAt">Terakhir diperbarui: -</div>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnToggleReveal">Tampilkan Token</button>
+              <button type="button" class="btn btn-warning btn-sm" id="btnCopyToken">Salin Token</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btnResetRandom">Reset Acak</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Form Ganti Token Manual -->
+        <section class="card">
+          <div class="card-header">
+            <h3 class="card-title">Ubah Token Manual</h3>
+          </div>
+          <div class="card-body">
+            <form id="changeTokenForm" autocomplete="off">
+              <div class="form-group">
+                <label for="newTokenInput" class="form-label">Token Admin Baru <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="newTokenInput"
+                  class="form-control"
+                  placeholder="Contoh: JITU26"
+                  minlength="4"
+                  maxlength="20"
+                  style="text-transform:uppercase; letter-spacing:2px; font-weight:600;"
+                  required
+                />
+                <p class="form-hint">Gunakan 4–20 karakter huruf kapital atau angka tanpa spasi.</p>
+              </div>
+              <button type="submit" class="btn btn-primary w-100">Simpan Token Baru</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Core -->
+  <script src="../assets/js/utils.js"></script>
+  <script src="../assets/js/alerts.js"></script>
+  <script src="../backend/config.js"></script>
+  <script src="../backend/auth.js"></script>
+  <script src="../backend/token-admin.js"></script>
+  <script src="../layout/layout.js"></script>
+
+  <script>
+    let activeToken = '';
+    let isRevealed = false;
+
+    function renderTokenState() {
+      const displayEl = document.getElementById('currentTokenDisplay');
+      const toggleBtn = document.getElementById('btnToggleReveal');
+      if (isRevealed) {
+        displayEl.textContent = activeToken || '-';
+        toggleBtn.textContent = 'Sembunyikan Token';
+      } else {
+        displayEl.textContent = activeToken ? '•'.repeat(activeToken.length) : '••••••';
+        toggleBtn.textContent = 'Tampilkan Token';
+      }
+    }
+
+    async function loadToken() {
+      try {
+        const res = await window.JituTokenAdmin.getCurrentToken();
+        activeToken = res.token || '';
+        document.getElementById('tokenUpdatedAt').textContent = res.updated_at
+          ? `Terakhir diperbarui: ${window.JituUtils.formatDateTimeWIB(res.updated_at)}`
+          : 'Terakhir diperbarui: -';
+        renderTokenState();
+      } catch (err) {
+        window.JituAlerts.error('Gagal Memuat Token', err.message);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadToken();
+
+      const newInput = document.getElementById('newTokenInput');
+      newInput.addEventListener('input', () => {
+        newInput.value = newInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      });
+
+      document.getElementById('btnToggleReveal').addEventListener('click', () => {
+        isRevealed = !isRevealed;
+        renderTokenState();
+      });
+
+      document.getElementById('btnCopyToken').addEventListener('click', () => {
+        if (activeToken) {
+          window.JituUtils.copyToClipboard(activeToken, 'Token Admin berhasil disalin!');
+        }
+      });
+
+      document.getElementById('btnResetRandom').addEventListener('click', async () => {
+        const ok = await window.JituAlerts.confirm({
+          title: 'Reset ke Token Acak?',
+          text: 'Token Admin lama akan langsung hangus dan diganti dengan 6 karakter acak baru.',
+          confirmText: 'Ya, Reset Token',
+          isDanger: true
+        });
+        if (!ok) return;
+
+        window.JituAlerts.loading('Mereset Token...');
+        try {
+          const res = await window.JituTokenAdmin.resetRandom();
+          activeToken = res.token;
+          isRevealed = true;
+          window.JituAlerts.close();
+          document.getElementById('tokenUpdatedAt').textContent = `Terakhir diperbarui: ${window.JituUtils.formatDateTimeWIB(res.updated_at)}`;
+          renderTokenState();
+          window.JituAlerts.success('Token Berhasil Direset!', `Token Admin baru Anda: ${activeToken}`);
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Reset Token', err.message);
+        }
+      });
+
+      document.getElementById('changeTokenForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const candidate = newInput.value.trim().toUpperCase();
+        const ok = await window.JituAlerts.confirm({
+          title: 'Ubah Token Admin?',
+          text: `Token masuk akan diubah menjadi "${candidate}". Token lama otomatis tidak berlaku.`,
+          confirmText: 'Ya, Simpan'
+        });
+        if (!ok) return;
+
+        window.JituAlerts.loading('Menyimpan Token Baru...');
+        try {
+          const res = await window.JituTokenAdmin.updateToken(candidate);
+          activeToken = res.token;
+          isRevealed = true;
+          newInput.value = '';
+          window.JituAlerts.close();
+          document.getElementById('tokenUpdatedAt').textContent = `Terakhir diperbarui: ${window.JituUtils.formatDateTimeWIB(res.updated_at)}`;
+          renderTokenState();
+          window.JituAlerts.success('Token Diperbarui!', `Token Admin aktif sekarang: ${activeToken}`);
+        } catch (err) {
+          window.JituAlerts.close();
+          window.JituAlerts.error('Gagal Mengubah Token', err.message);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
